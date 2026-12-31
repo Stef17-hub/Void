@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Subscription, SubscriptionStatus } from '../types/subscription';
+import type { SubscriptionPayload } from '../utils/validation';
 
 const SAMPLE_SUBSCRIPTIONS: Subscription[] = [
   {
@@ -74,6 +75,16 @@ const SAMPLE_SUBSCRIPTIONS: Subscription[] = [
   },
 ];
 
+function createSubscriptionId(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID();
+  }
+  return `sub-${Date.now()}`;
+}
+
 export function useSubscriptions() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -102,6 +113,55 @@ export function useSubscriptions() {
     setError(null);
     setReloadKey((prev) => prev + 1);
   }, []);
+
+  const addSubscription = useCallback((payload: SubscriptionPayload) => {
+    const now = new Date().toISOString();
+    const newSubscription: Subscription = {
+      id: createSubscriptionId(),
+      name: payload.name,
+      category: payload.category,
+      price: payload.price,
+      cycle: payload.cycle,
+      nextBillingDate: payload.nextBillingDate,
+      status: payload.status,
+      createdAt: now,
+      updatedAt: now,
+      ...(payload.notes ? { notes: payload.notes } : {}),
+    };
+
+    setSubscriptions((prev) => [newSubscription, ...prev]);
+    return newSubscription;
+  }, []);
+
+  const updateSubscription = useCallback(
+    (id: string, payload: SubscriptionPayload) => {
+      setSubscriptions((prev) =>
+        prev.map((item) => {
+          if (item.id !== id) return item;
+
+          const updated: Subscription = {
+            ...item,
+            name: payload.name,
+            category: payload.category,
+            price: payload.price,
+            cycle: payload.cycle,
+            nextBillingDate: payload.nextBillingDate,
+            status: payload.status,
+            updatedAt: new Date().toISOString(),
+          };
+
+          if (payload.notes) {
+            updated.notes = payload.notes;
+          } else {
+            delete updated.notes;
+          }
+
+          return updated;
+        }),
+      );
+    },
+    [],
+  );
 
   const updateStatus = useCallback(
     (id: string, nextStatus: SubscriptionStatus) => {
@@ -134,6 +194,8 @@ export function useSubscriptions() {
     isLoading,
     error,
     reload,
+    addSubscription,
+    updateSubscription,
     updateStatus,
     deleteSubscription,
     restoreSamples,

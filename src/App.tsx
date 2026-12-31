@@ -14,6 +14,8 @@ export function App() {
     isLoading,
     error,
     reload,
+    addSubscription,
+    updateSubscription,
     updateStatus,
     deleteSubscription,
     restoreSamples,
@@ -41,6 +43,8 @@ export function App() {
               isLoading={isLoading}
               error={error}
               onRetry={reload}
+              onCreate={addSubscription}
+              onUpdate={updateSubscription}
               onChangeStatus={updateStatus}
               onDelete={deleteSubscription}
               onRestoreSamples={restoreSamples}
@@ -55,6 +59,7 @@ export function App() {
               isLoading={isLoading}
               error={error}
               onRetry={reload}
+              onUpdate={updateSubscription}
               onChangeStatus={updateStatus}
               onDelete={deleteSubscription}
             />

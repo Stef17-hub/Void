@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ErrorState, LoadingState } from '../components/FeedbackState';
 import { StatusBadge } from '../components/StatusBadge';
+import { SubscriptionFormModal } from '../components/SubscriptionFormModal';
 import { usePreferences } from '../hooks/usePreferences';
 import type { Subscription, SubscriptionStatus } from '../types/subscription';
 import {
@@ -12,12 +13,14 @@ import {
   formatShortDate,
   getMonthlyPrice,
 } from '../utils/format';
+import type { SubscriptionPayload } from '../utils/validation';
 
 interface SubscriptionDetailPageProps {
   subscriptions: Subscription[];
   isLoading: boolean;
   error: string | null;
   onRetry: () => void;
+  onUpdate: (id: string, payload: SubscriptionPayload) => void;
   onChangeStatus: (id: string, nextStatus: SubscriptionStatus) => void;
   onDelete: (id: string) => void;
 }
@@ -37,6 +40,7 @@ export function SubscriptionDetailPage({
   isLoading,
   error,
   onRetry,
+  onUpdate,
   onChangeStatus,
   onDelete,
 }: SubscriptionDetailPageProps) {
@@ -44,8 +48,22 @@ export function SubscriptionDetailPage({
   const navigate = useNavigate();
   const { currency } = usePreferences();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
 
   const subscription = subscriptions.find((item) => item.id === id);
+
+  const handleCloseEdit = useCallback(() => {
+    setIsEditOpen(false);
+  }, []);
+
+  const handleEditSubmit = useCallback(
+    (payload: SubscriptionPayload) => {
+      if (!subscription) return;
+      onUpdate(subscription.id, payload);
+      setIsEditOpen(false);
+    },
+    [subscription, onUpdate],
+  );
 
   const handleConfirmDelete = useCallback(() => {
     if (!subscription) return;
@@ -119,6 +137,13 @@ export function SubscriptionDetailPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsEditOpen(true)}
+              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              Editar
+            </button>
             <button
               type="button"
               onClick={() => onChangeStatus(subscription.id, nextStatus)}
@@ -205,6 +230,13 @@ export function SubscriptionDetailPage({
           </div>
         </div>
       </article>
+
+      <SubscriptionFormModal
+        isOpen={isEditOpen}
+        initialSubscription={subscription}
+        onSubmit={handleEditSubmit}
+        onClose={handleCloseEdit}
+      />
 
       <ConfirmModal
         isOpen={isDeleteOpen}
