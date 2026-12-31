@@ -12,7 +12,7 @@ export function Layout({
   rightSlot,
 }: LayoutProps) {
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900">
+    <div className="min-h-screen bg-zinc-50 text-zinc-900 transition-colors dark:bg-zinc-950 dark:text-zinc-100">
       <Navbar
         activePath={activePath}
         onNavigate={onNavigate}
