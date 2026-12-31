@@ -1,122 +1,153 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState } from 'react';
+import { ConfirmModal } from './components/ConfirmModal';
+import { Layout } from './components/Layout';
+import { SubscriptionList } from './components/SubscriptionList';
+import { SummaryStatCard } from './components/SummaryStatCard';
+import type { Subscription, SubscriptionStatus } from './types/subscription';
+import { formatCurrency, getMonthlyPrice } from './utils/format';
 
-function App() {
-  const [count, setCount] = useState(0)
+const PREVIEW_SUBSCRIPTIONS: Subscription[] = [
+  {
+    id: 'sub-1',
+    name: 'Netflix',
+    category: 'streaming',
+    price: 12.99,
+    cycle: 'mensual',
+    nextBillingDate: '2027-01-15',
+    status: 'activa',
+    notes: 'Plan estándar',
+    createdAt: '2026-12-31T14:00:00.000Z',
+    updatedAt: '2026-12-31T14:00:00.000Z',
+  },
+  {
+    id: 'sub-2',
+    name: 'Google One',
+    category: 'nube',
+    price: 19.99,
+    cycle: 'anual',
+    nextBillingDate: '2027-03-20',
+    status: 'activa',
+    notes: '100 GB almacenamiento',
+    createdAt: '2026-12-31T14:00:00.000Z',
+    updatedAt: '2026-12-31T14:00:00.000Z',
+  },
+  {
+    id: 'sub-3',
+    name: 'Gimnasio Local',
+    category: 'gimnasio',
+    price: 34.9,
+    cycle: 'mensual',
+    nextBillingDate: '2027-01-05',
+    status: 'pausada',
+    createdAt: '2026-12-31T14:00:00.000Z',
+    updatedAt: '2026-12-31T14:00:00.000Z',
+  },
+  {
+    id: 'sub-4',
+    name: 'Notion Plus',
+    category: 'productividad',
+    price: 96,
+    cycle: 'anual',
+    nextBillingDate: '2027-02-01',
+    status: 'cancelada',
+    createdAt: '2026-12-31T14:00:00.000Z',
+    updatedAt: '2026-12-31T14:00:00.000Z',
+  },
+];
+
+export function App() {
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>(
+    PREVIEW_SUBSCRIPTIONS,
+  );
+  const [toDelete, setToDelete] = useState<Subscription | null>(null);
+
+  const activeSubscriptions = subscriptions.filter(
+    (item) => item.status === 'activa',
+  );
+  const monthlyTotal = activeSubscriptions.reduce(
+    (total, item) => total + getMonthlyPrice(item),
+    0,
+  );
+  const annualProjection = monthlyTotal * 12;
+
+  const handleChangeStatus = (id: string, nextStatus: SubscriptionStatus) => {
+    setSubscriptions((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, status: nextStatus, updatedAt: new Date().toISOString() }
+          : item,
+      ),
+    );
+  };
+
+  const handleConfirmDelete = () => {
+    if (!toDelete) return;
+    setSubscriptions((prev) => prev.filter((item) => item.id !== toDelete.id));
+    setToDelete(null);
+  };
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
+    <Layout activePath="/">
+      <section className="space-y-6">
         <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
+            Vista previa de componentes
+          </h1>
+          <p className="mt-1 text-sm text-zinc-500">
+            Datos temporales para comprobar el diseño del Paso 6 antes de
+            conectar hooks, rutas y la API REST.
           </p>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <SummaryStatCard
+            title="Gasto mensual normalizado"
+            value={formatCurrency(monthlyTotal)}
+            subtitle="Solo suscripciones activas"
+          />
+          <SummaryStatCard
+            title="Proyección anual"
+            value={formatCurrency(annualProjection)}
+            subtitle="Estimación en 12 meses"
+          />
+          <SummaryStatCard
+            title="Suscripciones activas"
+            value={String(activeSubscriptions.length)}
+            subtitle={`De ${subscriptions.length} registradas`}
+          />
+        </div>
+
+        <SubscriptionList
+          subscriptions={subscriptions}
+          onChangeStatus={handleChangeStatus}
+          onDelete={setToDelete}
+          emptyAction={
+            <button
+              type="button"
+              onClick={() => setSubscriptions(PREVIEW_SUBSCRIPTIONS)}
+              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800"
+            >
+              Restaurar ejemplos
+            </button>
+          }
+        />
       </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      <ConfirmModal
+        isOpen={toDelete !== null}
+        title="Eliminar suscripción"
+        description={
+          toDelete
+            ? `¿Seguro que quieres eliminar "${toDelete.name}" de la vista previa?`
+            : ''
+        }
+        confirmLabel="Eliminar"
+        isDestructive
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setToDelete(null)}
+      />
+    </Layout>
+  );
 }
 
-export default App
+export default App;

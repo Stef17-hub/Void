@@ -57,4 +57,4 @@ Cada tarea se representa con una tarjeta que se mueve entre columnas según su e
 | Backlog | Contiene todas las tareas pendientes identificadas. |
 | To Do | Incluye las tareas preparadas para comenzar. |
 | In Progress | Muestra las actividades que se están realizando. |
-| Review | Contiene las tareas que
+| Review | Contiene las tareas que se realizaron
