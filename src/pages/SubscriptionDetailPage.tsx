@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ApiError } from '../api/subscriptions';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ErrorState, LoadingState } from '../components/FeedbackState';
 import { StatusBadge } from '../components/StatusBadge';
@@ -20,9 +21,12 @@ interface SubscriptionDetailPageProps {
   isLoading: boolean;
   error: string | null;
   onRetry: () => void;
-  onUpdate: (id: string, payload: SubscriptionPayload) => void;
-  onChangeStatus: (id: string, nextStatus: SubscriptionStatus) => void;
-  onDelete: (id: string) => void;
+  onUpdate: (id: string, payload: SubscriptionPayload) => Promise<Subscription>;
+  onChangeStatus: (
+    id: string,
+    nextStatus: SubscriptionStatus,
+  ) => Promise<Subscription>;
+  onDelete: (id: string) => Promise<void>;
 }
 
 function formatDateTime(isoDateTime: string): string {
@@ -33,6 +37,20 @@ function formatDateTime(isoDateTime: string): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    if (error.fieldErrors) {
+      const details = Object.values(error.fieldErrors).join(' ');
+      if (details) return `${error.message} ${details}`;
+    }
+    return error.message;
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+  return fallback;
 }
 
 export function SubscriptionDetailPage({
@@ -49,32 +67,97 @@ export function SubscriptionDetailPage({
   const { currency } = usePreferences();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const subscription = subscriptions.find((item) => item.id === id);
 
-  const handleCloseEdit = useCallback(() => {
-    setIsEditOpen(false);
+  const handleOpenEdit = useCallback(() => {
+    setFormError(null);
+    setActionError(null);
+    setIsEditOpen(true);
   }, []);
+
+  const handleCloseEdit = useCallback(() => {
+    if (isSubmitting) return;
+    setIsEditOpen(false);
+    setFormError(null);
+  }, [isSubmitting]);
 
   const handleEditSubmit = useCallback(
     (payload: SubscriptionPayload) => {
-      if (!subscription) return;
-      onUpdate(subscription.id, payload);
-      setIsEditOpen(false);
+      if (!subscription || isSubmitting) return;
+
+      void (async () => {
+        setIsSubmitting(true);
+        setFormError(null);
+
+        try {
+          await onUpdate(subscription.id, payload);
+          setIsEditOpen(false);
+        } catch (err) {
+          setFormError(
+            getErrorMessage(err, 'No se pudo actualizar la suscripción.'),
+          );
+        } finally {
+          setIsSubmitting(false);
+        }
+      })();
     },
-    [subscription, onUpdate],
+    [subscription, isSubmitting, onUpdate],
   );
 
+  const handleToggleStatus = useCallback(() => {
+    if (!subscription || isUpdatingStatus) return;
+
+    const nextStatus: SubscriptionStatus =
+      subscription.status === 'activa' ? 'pausada' : 'activa';
+
+    void (async () => {
+      setIsUpdatingStatus(true);
+      setActionError(null);
+
+      try {
+        await onChangeStatus(subscription.id, nextStatus);
+      } catch (err) {
+        setActionError(
+          getErrorMessage(err, 'No se pudo actualizar el estado.'),
+        );
+      } finally {
+        setIsUpdatingStatus(false);
+      }
+    })();
+  }, [subscription, isUpdatingStatus, onChangeStatus]);
+
   const handleConfirmDelete = useCallback(() => {
-    if (!subscription) return;
-    onDelete(subscription.id);
-    setIsDeleteOpen(false);
-    navigate('/suscripciones', { replace: true });
-  }, [subscription, onDelete, navigate]);
+    if (!subscription || isDeleting) return;
+
+    void (async () => {
+      setIsDeleting(true);
+      setActionError(null);
+
+      try {
+        await onDelete(subscription.id);
+        setIsDeleteOpen(false);
+        navigate('/suscripciones', { replace: true });
+      } catch (err) {
+        setActionError(
+          getErrorMessage(err, 'No se pudo eliminar la suscripción.'),
+        );
+        setIsDeleteOpen(false);
+      } finally {
+        setIsDeleting(false);
+      }
+    })();
+  }, [subscription, isDeleting, onDelete, navigate]);
 
   const handleCancelDelete = useCallback(() => {
+    if (isDeleting) return;
     setIsDeleteOpen(false);
-  }, []);
+  }, [isDeleting]);
 
   if (isLoading) {
     return <LoadingState message="Cargando detalle de la suscripción..." />;
@@ -109,8 +192,6 @@ export function SubscriptionDetailPage({
 
   const monthlyPrice = getMonthlyPrice(subscription);
   const annualPrice = monthlyPrice * 12;
-  const nextStatus: SubscriptionStatus =
-    subscription.status === 'activa' ? 'pausada' : 'activa';
 
   return (
     <section className="space-y-6">
@@ -120,6 +201,23 @@ export function SubscriptionDetailPage({
       >
         ← Volver a suscripciones
       </Link>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Cerrar aviso"
+            className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium hover:bg-red-100 dark:hover:bg-red-900/50"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       <article className="rounded-xl border border-zinc-200 bg-white p-6 transition-colors dark:border-zinc-800 dark:bg-zinc-900">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-100 pb-5 dark:border-zinc-800">
@@ -139,22 +237,29 @@ export function SubscriptionDetailPage({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsEditOpen(true)}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              onClick={handleOpenEdit}
+              disabled={isUpdatingStatus || isDeleting}
+              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               Editar
             </button>
             <button
               type="button"
-              onClick={() => onChangeStatus(subscription.id, nextStatus)}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              onClick={handleToggleStatus}
+              disabled={isUpdatingStatus || isDeleting}
+              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
-              {subscription.status === 'activa' ? 'Pausar' : 'Activar'}
+              {isUpdatingStatus
+                ? 'Actualizando...'
+                : subscription.status === 'activa'
+                  ? 'Pausar'
+                  : 'Activar'}
             </button>
             <button
               type="button"
               onClick={() => setIsDeleteOpen(true)}
-              className="rounded-lg px-3.5 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
+              disabled={isUpdatingStatus || isDeleting}
+              className="rounded-lg px-3.5 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-red-400 dark:hover:bg-red-950/50"
             >
               Eliminar
             </button>
@@ -234,6 +339,8 @@ export function SubscriptionDetailPage({
       <SubscriptionFormModal
         isOpen={isEditOpen}
         initialSubscription={subscription}
+        isSubmitting={isSubmitting}
+        serverError={formError}
         onSubmit={handleEditSubmit}
         onClose={handleCloseEdit}
       />

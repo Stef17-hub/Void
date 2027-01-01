@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ApiError } from '../api/subscriptions';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ErrorState, LoadingState } from '../components/FeedbackState';
 import { SubscriptionFilters } from '../components/SubscriptionFilters';
@@ -15,11 +16,28 @@ interface SubscriptionsPageProps {
   isLoading: boolean;
   error: string | null;
   onRetry: () => void;
-  onCreate: (payload: SubscriptionPayload) => void;
-  onUpdate: (id: string, payload: SubscriptionPayload) => void;
-  onChangeStatus: (id: string, nextStatus: SubscriptionStatus) => void;
-  onDelete: (id: string) => void;
-  onRestoreSamples: () => void;
+  onCreate: (payload: SubscriptionPayload) => Promise<Subscription>;
+  onUpdate: (id: string, payload: SubscriptionPayload) => Promise<Subscription>;
+  onChangeStatus: (
+    id: string,
+    nextStatus: SubscriptionStatus,
+  ) => Promise<Subscription>;
+  onDelete: (id: string) => Promise<void>;
+  onRestoreSamples: () => Promise<Subscription[]>;
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    if (error.fieldErrors) {
+      const details = Object.values(error.fieldErrors).join(' ');
+      if (details) return `${error.message} ${details}`;
+    }
+    return error.message;
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+  return fallback;
 }
 
 export function SubscriptionsPage({
@@ -38,6 +56,10 @@ export function SubscriptionsPage({
   const [toDelete, setToDelete] = useState<Subscription | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [toEdit, setToEdit] = useState<Subscription | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isRestoring, setIsRestoring] = useState(false);
 
   const {
     search,
@@ -59,42 +81,111 @@ export function SubscriptionsPage({
   );
 
   const handleOpenCreate = useCallback(() => {
+    setFormError(null);
+    setActionError(null);
     setToEdit(null);
     setIsCreateOpen(true);
   }, []);
 
   const handleOpenEdit = useCallback((subscription: Subscription) => {
+    setFormError(null);
+    setActionError(null);
     setIsCreateOpen(false);
     setToEdit(subscription);
   }, []);
 
   const handleCloseForm = useCallback(() => {
+    if (isSubmitting) return;
     setIsCreateOpen(false);
     setToEdit(null);
-  }, []);
+    setFormError(null);
+  }, [isSubmitting]);
 
   const handleFormSubmit = useCallback(
     (payload: SubscriptionPayload) => {
-      if (toEdit) {
-        onUpdate(toEdit.id, payload);
-      } else {
-        onCreate(payload);
-      }
-      setIsCreateOpen(false);
-      setToEdit(null);
+      if (isSubmitting) return;
+
+      void (async () => {
+        setIsSubmitting(true);
+        setFormError(null);
+
+        try {
+          if (toEdit) {
+            await onUpdate(toEdit.id, payload);
+          } else {
+            await onCreate(payload);
+          }
+          setIsCreateOpen(false);
+          setToEdit(null);
+        } catch (err) {
+          setFormError(
+            getErrorMessage(err, 'No se pudo guardar la suscripción.'),
+          );
+        } finally {
+          setIsSubmitting(false);
+        }
+      })();
     },
-    [toEdit, onCreate, onUpdate],
+    [isSubmitting, toEdit, onCreate, onUpdate],
+  );
+
+  const handleChangeStatus = useCallback(
+    (id: string, nextStatus: SubscriptionStatus) => {
+      void (async () => {
+        setActionError(null);
+
+        try {
+          await onChangeStatus(id, nextStatus);
+        } catch (err) {
+          setActionError(
+            getErrorMessage(err, 'No se pudo actualizar el estado.'),
+          );
+        }
+      })();
+    },
+    [onChangeStatus],
   );
 
   const handleConfirmDelete = useCallback(() => {
     if (!toDelete) return;
-    onDelete(toDelete.id);
-    setToDelete(null);
+
+    void (async () => {
+      setActionError(null);
+
+      try {
+        await onDelete(toDelete.id);
+      } catch (err) {
+        setActionError(
+          getErrorMessage(err, 'No se pudo eliminar la suscripción.'),
+        );
+      } finally {
+        setToDelete(null);
+      }
+    })();
   }, [toDelete, onDelete]);
 
   const handleCancelDelete = useCallback(() => {
     setToDelete(null);
   }, []);
+
+  const handleRestoreSamples = useCallback(() => {
+    if (isRestoring) return;
+
+    void (async () => {
+      setIsRestoring(true);
+      setActionError(null);
+
+      try {
+        await onRestoreSamples();
+      } catch (err) {
+        setActionError(
+          getErrorMessage(err, 'No se pudieron restaurar los ejemplos.'),
+        );
+      } finally {
+        setIsRestoring(false);
+      }
+    })();
+  }, [isRestoring, onRestoreSamples]);
 
   if (isLoading) {
     return (
@@ -146,6 +237,23 @@ export function SubscriptionsPage({
         </button>
       </div>
 
+      {actionError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Cerrar aviso"
+            className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium hover:bg-red-100 dark:hover:bg-red-900/50"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <SubscriptionFilters
         search={search}
         onSearchChange={setSearch}
@@ -164,7 +272,7 @@ export function SubscriptionsPage({
         currency={currency}
         onView={handleView}
         onEdit={handleOpenEdit}
-        onChangeStatus={onChangeStatus}
+        onChangeStatus={handleChangeStatus}
         onDelete={setToDelete}
         emptyTitle={
           hasActiveFilters && subscriptions.length > 0
@@ -196,10 +304,11 @@ export function SubscriptionsPage({
               </button>
               <button
                 type="button"
-                onClick={onRestoreSamples}
-                className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                onClick={handleRestoreSamples}
+                disabled={isRestoring}
+                className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
-                Restaurar ejemplos
+                {isRestoring ? 'Restaurando...' : 'Restaurar ejemplos'}
               </button>
             </div>
           )
@@ -209,6 +318,8 @@ export function SubscriptionsPage({
       <SubscriptionFormModal
         isOpen={isCreateOpen || toEdit !== null}
         initialSubscription={toEdit ?? undefined}
+        isSubmitting={isSubmitting}
+        serverError={formError}
         onSubmit={handleFormSubmit}
         onClose={handleCloseForm}
       />
