@@ -2,6 +2,13 @@
 
 Aplicación web SaaS full-stack para controlar gastos recurrentes, normalizar costes mensuales y anuales, vigilar próximos cobros y gestionar el ciclo de vida de cada suscripción.
 
+## Demo en producción
+
+- **Aplicación web (Vercel):** https://void-ten-psi.vercel.app/suscripciones
+- **API REST (Render):** https://void-eip7.onrender.com/api/health
+
+*(El backend utiliza el plan gratuito de Render: tras un rato sin actividad, la primera carga puede tardar unos 50 segundos o más en despertar y los datos locales en JSON pueden reiniciarse a los 6 ejemplos tras un redespliegue.)*
+
 ---
 
 ## Funcionalidades principales
@@ -116,3 +123,4 @@ Al realizar la primera petición a la API, `server/src/data/store.js` creará au
 - [API REST](docs/api.md)
 - [Integración Frontend ↔ API](docs/integration.md)
 - [Pruebas y QA](docs/testing.md)
+- [Despliegue en producción](docs/deployment.md)
